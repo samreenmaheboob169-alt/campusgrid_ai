@@ -1,0 +1,164 @@
+{
+  "app": {
+    "name": "CampusGrid AI",
+    "tagline": "Detect Waste. Alert People. Save Energy.",
+    "simulatedBadge": "SIMULATED PROTOTYPE DATA",
+    "simulatedSwitchBadge": "SIMULATED SWITCHING",
+    "disclaimer": "Prototype demonstration uses simulated meter/sensor readings, simulated appliance control, and estimated savings. Do not treat as live campus hardware measurements."
+  },
+  "nav": {
+    "welcome": "Welcome",
+    "login": "Login / Register",
+    "dashboard": "Dashboard",
+    "energy": "Energy & NILM",
+    "classrooms": "Classrooms",
+    "notifications": "Notifications",
+    "forecasting": "24h Forecast",
+    "solarPumps": "Solar & Pumps",
+    "reports": "Reports & Audit",
+    "users": "User Management",
+    "settings": "Settings",
+    "logout": "Sign Out",
+    "demoRunner": "Hackathon Demo"
+  },
+  "welcome": {
+    "heroEyebrow": "PS1 — Appliance Energy Use from a Single Meter",
+    "heroTitle": "Turn a single building smart meter into closed-loop campus energy savings.",
+    "heroSubtitle": "CampusGrid AI combines 4-category Non-Intrusive Load Monitoring (NILM), multi-signal classroom occupancy fusion, multilingual staff alerts, solar-aware pump scheduling, and post-action meter verification.",
+    "selectLangPrompt": "Choose Your Preferred Language",
+    "getStarted": "Sign In to CampusGrid",
+    "exploreDemo": "View Hackathon Demo Accounts",
+    "loopTitle": "The Closed-Loop Differentiator",
+    "stepDetect": "Detect",
+    "stepDetectDesc": "Main-meter NILM estimates AC, lights, lab & pump loads while multi-signal occupancy spots empty rooms.",
+    "stepNotify": "Notify",
+    "stepNotifyDesc": "Responsible staff receive alerts in English, Kannada, or Hindi with optional voice alerts.",
+    "stepVerify": "Verify",
+    "stepVerifyDesc": "Staff confirm room state before action — zero Wi-Fi alone never triggers unsafe shutdown.",
+    "stepAct": "Act",
+    "stepActDesc": "Record manual switch-off or trigger authorized simulated relay control with confirmation.",
+    "stepMeasure": "Measure Savings",
+    "stepMeasureDesc": "Compare post-action meter readings against baseline to verify kWh, INR, and CO2 avoided."
+  },
+  "auth": {
+    "signInTitle": "Sign In to CampusGrid AI",
+    "registerTitle": "Create Campus Account",
+    "email": "Email Address",
+    "password": "Password",
+    "fullName": "Full Name",
+    "role": "Campus Role",
+    "preferredLanguage": "Preferred Language (Selected by User)",
+    "languageNote": "Language is strictly chosen by you — never inferred from job role.",
+    "signInBtn": "Sign In",
+    "registerBtn": "Register & Continue",
+    "switchToRegister": "Need an account? Register",
+    "switchToLogin": "Already registered? Sign In",
+    "quickDemoTitle": "1-Click Role Demo Sign-In",
+    "firstLoginTitle": "Confirm Your Preferred Language",
+    "firstLoginDesc": "Select the language for your dashboard, alerts, and voice notifications."
+  },
+  "dashboard": {
+    "title": "Campus Energy Command Center",
+    "totalLoad": "Total Campus Load",
+    "hourlyCost": "Est. Hourly Cost",
+    "activeAlerts": "Active Alerts",
+    "solarCoverage": "Solar Coverage",
+    "co2Avoided": "Verified CO2 Avoided",
+    "kwhSaved": "Verified Energy Saved",
+    "nilmBreakdown": "4-Category NILM Disaggregation",
+    "campusTrend": "Building Demand Trend",
+    "buildingStatus": "Building Smart Meters",
+    "recentAlerts": "Recent Alerts & Lifecycle",
+    "demoScenarios": "Hackathon Demo Scenarios (Section 16)",
+    "scenario1": "Scenario 1: Normal Class",
+    "scenario2": "Scenario 2: Empty Room Waste",
+    "scenario3": "Scenario 3: Solar Optimization",
+    "scenarioPump": "Trigger Pump Dry-Run Fault"
+  },
+  "energy": {
+    "title": "Smart Energy Monitoring & NILM",
+    "subtitle": "Single-meter telemetry disaggregated into 4 appliance categories",
+    "selectBuilding": "Building Meter",
+    "activePower": "Active Power",
+    "reactivePower": "Reactive Power",
+    "voltage": "Line Voltage",
+    "powerFactor": "Power Factor",
+    "freshness": "Data Freshness",
+    "modelMetrics": "NILM Model Validation",
+    "simulateBtn": "Ingest Simulated Reading",
+    "uploadCsvBtn": "Import Historical CSV",
+    "calibrateTitle": "Temporary Sub-Meter Calibration",
+    "calibrateBtn": "Save Calibration Factor"
+  },
+  "classrooms": {
+    "title": "Classroom Occupancy & Energy-Waste Detection",
+    "safetyBanner": "Safety Rule: Zero Wi-Fi devices, no motion, a timetable gap, or a QR checkout alone cannot prove a classroom is empty. Conflicting or missing evidence marks rooms as Uncertain until staff verify.",
+    "privacyBanner": "Privacy Guard: Aggregate room Wi-Fi counts only — zero individual student GPS or MAC tracking.",
+    "qrCheckout": "Class-End QR Checkout",
+    "markOccupied": "Confirm Occupied (Override)",
+    "markEmpty": "Verify Empty",
+    "signals": "Multi-Signal Occupancy Evidence",
+    "appliancesOn": "NILM Active Appliances"
+  },
+  "notifications": {
+    "title": "Multilingual Notifications & Alert Queue",
+    "subtitle": "Grouped alerts with cooldown protection and delivery tracking",
+    "voiceAlert": "Speak Alert",
+    "acknowledge": "Acknowledge",
+    "escalate": "Escalate",
+    "falseAlarm": "Mark Occupied / False Alarm",
+    "openDetail": "Verify & Act"
+  },
+  "alertDetail": {
+    "title": "Alert Verification & Savings Closure",
+    "safetyNotice": "A main meter measures electricity; it cannot switch appliances off. Compatible relays/controllers are required, and shutdown is only reported after controller confirmation.",
+    "evidenceTitle": "Multi-Signal Evidence Snapshot",
+    "verifyFormTitle": "Record Verification & Corrective Action",
+    "roomStateLabel": "Verified Room State",
+    "actionTakenLabel": "Corrective Action Recorded",
+    "requestShutdownLabel": "Request Authorized Appliance Shutdown [SIMULATED RELAY]",
+    "confirmControllerLabel": "Simulate Controller Confirmation Signal Received",
+    "submitAction": "Submit Verification & Compute Savings",
+    "savingsTitle": "Meter-Based Savings Verification",
+    "auditLog": "Audit & Action History"
+  },
+  "forecasting": {
+    "title": "Next-Day 24-Hour Demand Forecasting",
+    "subtitle": "GradientBoosting forecast incorporating schedule, holidays, exams, and weather",
+    "mape": "Forecast MAPE (Target 8–10%)",
+    "rmse": "Forecast RMSE",
+    "peakHour": "Predicted Peak Hour",
+    "total24h": "Projected 24h Demand"
+  },
+  "solar": {
+    "title": "Solar Intelligence & Water Pump Diagnostics",
+    "subtitle": "Rooftop solar coverage, virtual tank level, dry-run fault detection, and tariff-aware scheduling",
+    "virtualTank": "Virtual Overhead Tank Level",
+    "pumpFaultTitle": "Water Pump Anomaly Detection",
+    "ackFault": "Acknowledge & Log Maintenance",
+    "recommendations": "Solar & Tariff-Aware Pump Operating Windows"
+  },
+  "reports": {
+    "title": "Reports & Environmental Impact",
+    "subtitle": "Daily, weekly, and monthly savings, solar utilization, and Green Audit PDF export",
+    "exportPdf": "Export Monthly Green Audit PDF",
+    "emissionsDisclosure": "Configurable Emissions Factor Disclosure"
+  },
+  "users": {
+    "title": "User Management & Role-Based Access Control",
+    "subtitle": "Manage staff roles, room responsibilities, and user-selected language preferences"
+  },
+  "settings": {
+    "title": "Campus Infrastructure & Threshold Settings",
+    "subtitle": "Configure buildings, rooms, detection thresholds, CO2 factor, and notification channels"
+  },
+  "common": {
+    "occupied": "Occupied",
+    "empty": "Empty",
+    "uncertain": "Uncertain",
+    "loading": "Loading CampusGrid telemetry...",
+    "save": "Save Changes",
+    "cancel": "Cancel",
+    "all": "All"
+  }
+}
