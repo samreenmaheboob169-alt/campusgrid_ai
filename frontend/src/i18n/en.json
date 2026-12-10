@@ -18,8 +18,7 @@
     "reports": "Reports & Audit",
     "users": "User Management",
     "settings": "Settings",
-    "logout": "Sign Out",
-    "demoRunner": "Hackathon Demo"
+    "logout": "Sign Out"
   },
   "welcome": {
     "heroEyebrow": "PS1 — Appliance Energy Use from a Single Meter",
@@ -76,12 +75,7 @@
     "nilmBreakdown": "4-Category NILM Disaggregation",
     "campusTrend": "Building Demand Trend",
     "buildingStatus": "Building Smart Meters",
-    "recentAlerts": "Recent Alerts & Lifecycle",
-    "demoScenarios": "Hackathon Demo Scenarios (Section 16)",
-    "scenario1": "Scenario 1: Normal Class",
-    "scenario2": "Scenario 2: Empty Room Waste",
-    "scenario3": "Scenario 3: Solar Optimization",
-    "scenarioPump": "Trigger Pump Dry-Run Fault"
+    "recentAlerts": "Recent Alerts & Lifecycle"
   },
   "energy": {
     "title": "Smart Energy Monitoring & NILM",

@@ -1,371 +1,315 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
-  Bell,
-  Building2,
+  Cpu,
+  Droplets,
   Leaf,
-  Play,
+  QrCode,
+  ShieldCheck,
   Sun,
+  Wifi,
   Zap,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { apiRequest } from '../api/client';
 import { useLanguage } from '../i18n/LanguageContext';
-import { AlertStatusBadge, PriorityBadge } from '../components/Badges';
-
-interface DashboardData {
-  simulation_mode: string;
-  kpis: {
-    total_load_kw: number;
-    hourly_cost_inr: number;
-    active_alerts: number;
-    solar_kw: number;
-    solar_coverage_pct: number;
-    co2_saved_kg: number;
-    kwh_saved: number;
-    cost_saved_inr: number;
-    co2_factor: number;
-  };
-  nilm_snapshot: {
-    ac_w: number;
-    lights_w: number;
-    lab_w: number;
-    pumps_w: number;
-    confidence: number;
-  };
-  buildings: Array<{
-    building_id: number;
-    building_name: string;
-    code: string;
-    meter_id: string;
-    power_kw: number;
-    voltage_v: number;
-    power_factor: number;
-    source: string;
-    freshness_sec: number;
-  }>;
-  room_states: Record<string, number>;
-  recent_alerts: Array<{
-    alert_id: number;
-    building_name: string;
-    room_number: string | null;
-    alert_type: string;
-    priority: string;
-    status: string;
-    detected_appliances: string;
-    est_waste_kw: number;
-    assigned_name: string | null;
-    created_at: string;
-  }>;
-  load_trend: Array<{ hour_label: string; total_kw: number }>;
-}
+import { CommandCenterPayload } from '../utils/pdfAudit';
+import { SankeyEnergyFlow } from '../components/SankeyEnergyFlow';
+import { ApplianceCostWasteTable } from '../components/ApplianceCostWasteTable';
+import { VoiceAlertButton } from '../components/VoiceAlertButton';
 
 export const DashboardPage: React.FC = () => {
   const { t } = useLanguage();
-  const navigate = useNavigate();
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [data, setData] = useState<CommandCenterPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [scenarioFeedback, setScenarioFeedback] = useState<string | null>(null);
-  const [busyScenario, setBusyScenario] = useState<string | null>(null);
 
-  const fetchSummary = useCallback(() => {
-    apiRequest<DashboardData>('/api/dashboard/summary')
+  const fetchCommandCenter = useCallback(() => {
+    apiRequest<CommandCenterPayload>('/api/command-center')
       .then(setData)
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    fetchSummary();
-  }, [fetchSummary]);
-
-  const runDemo = async (scenario: string) => {
-    setBusyScenario(scenario);
-    try {
-      const res = await apiRequest<{ title: string; result: string; navigate_to?: string }>(
-        '/api/demo/trigger',
-        { method: 'POST', body: JSON.stringify({ scenario }) }
-      );
-      setScenarioFeedback(`${res.title} — ${res.result}`);
-      fetchSummary();
-      if (res.navigate_to && scenario === 'scenario_2') {
-        setTimeout(() => navigate(res.navigate_to!), 700);
-      }
-    } finally {
-      setBusyScenario(null);
-    }
-  };
+    fetchCommandCenter();
+    const timer = setInterval(fetchCommandCenter, 10000);
+    return () => clearInterval(timer);
+  }, [fetchCommandCenter]);
 
   if (loading || !data) {
-    return <div className="p-8 text-sm text-slate-500">{t('common.loading')}</div>;
+    return (
+      <div className="flex h-64 items-center justify-center text-sm text-cyan-300">
+        {t('common.loading')}
+      </div>
+    );
   }
 
-  const nilmBars = [
-    { name: 'ACs', kw: Number((data.nilm_snapshot.ac_w / 1000).toFixed(2)), color: '#0284c7' },
-    { name: 'Lights/Fans', kw: Number((data.nilm_snapshot.lights_w / 1000).toFixed(2)), color: '#d97706' },
-    { name: 'Lab Equip', kw: Number((data.nilm_snapshot.lab_w / 1000).toFixed(2)), color: '#4f46e5' },
-    { name: 'Water Pumps', kw: Number((data.nilm_snapshot.pumps_w / 1000).toFixed(2)), color: '#0d9488' },
-  ];
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-slate-100">
+      {/* Executive Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">{t('dashboard.title')}</h1>
-          <p className="text-xs text-slate-500">
-            Detect → Notify → Verify → Act → Measure Savings • Factor: {data.kpis.co2_factor} kg CO2/kWh
-          </p>
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
+            Live Building Telemetry • Single-Meter NILM Command Center
+          </div>
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white">
+            {t('dashboard.title')}
+          </h1>
         </div>
+
         <div className="flex flex-wrap gap-2">
           <Link
             to="/classrooms"
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40 hover:bg-slate-800"
           >
-            {t('nav.classrooms')} ({data.room_states.Empty || 0} Empty / {data.room_states.Uncertain || 0} Uncertain)
+            <QrCode className="h-3.5 w-3.5 text-cyan-400" />
+            Print Room QRs &amp; Occupancy
           </Link>
           <Link
             to="/notifications"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400"
           >
-            <Bell className="h-3.5 w-3.5" />
-            {t('nav.notifications')} ({data.kpis.active_alerts})
+            Alert Queue ({data.kpis.active_alerts_count})
           </Link>
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t('dashboard.totalLoad')}</span>
-            <Zap className="h-4 w-4 text-sky-600" />
+      {/* Top Row: 4 Glowing KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-cyan-500/30 bg-[#0B1120]/90 p-5 shadow-[0_0_24px_rgba(34,211,238,0.08)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-cyan-300">
+            <span>Live Building Load</span>
+            <Zap className="h-4 w-4 text-cyan-400" />
           </div>
-          <div className="font-mono-num mt-2 text-2xl font-extrabold text-slate-900">
-            {data.kpis.total_load_kw} kW
+          <div className="font-mono-num mt-2 text-3xl font-extrabold text-white">
+            {data.kpis.live_building_load_kw.toFixed(2)} <span className="text-base text-cyan-300">kW</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Across {data.buildings.length} building meters [Simulated]</div>
+          <div className="mt-1.5 font-mono-num text-xs text-slate-400">
+            Today cumulative: {data.kpis.total_kwh_today.toFixed(1)} kWh
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t('dashboard.hourlyCost')}</span>
-            <span className="font-bold text-slate-400">₹</span>
+        <div className="rounded-2xl border border-amber-500/30 bg-[#0B1120]/90 p-5 shadow-[0_0_24px_rgba(245,158,11,0.08)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-amber-300">
+            <span>Rooftop Solar Coverage</span>
+            <Sun className="h-4 w-4 text-amber-400" />
           </div>
-          <div className="font-mono-num mt-2 text-2xl font-extrabold text-slate-900">
-            ₹{data.kpis.hourly_cost_inr}
+          <div className="font-mono-num mt-2 text-3xl font-extrabold text-white">
+            {data.kpis.solar_coverage_pct.toFixed(1)}
+            <span className="text-base text-amber-300">%</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Saved so far: ₹{data.kpis.cost_saved_inr}</div>
+          <div className="mt-1.5 font-mono-num text-xs text-emerald-300">
+            Solar yield today: ₹{data.kpis.solar_saved_today_inr.toLocaleString('en-IN')} saved
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t('dashboard.activeAlerts')}</span>
-            <AlertTriangle className="h-4 w-4 text-rose-600" />
+        <div className="rounded-2xl border border-rose-500/35 bg-[#0B1120]/90 p-5 shadow-[0_0_24px_rgba(244,63,94,0.1)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-rose-300">
+            <span>Active Classroom &amp; Fault Alerts</span>
+            <AlertTriangle className="h-4 w-4 text-rose-400" />
           </div>
-          <div className="font-mono-num mt-2 text-2xl font-extrabold text-rose-600">
-            {data.kpis.active_alerts}
+          <div className="font-mono-num mt-2 text-3xl font-extrabold text-rose-400">
+            {data.kpis.active_alerts_count}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Awaiting verification / resolution</div>
+          <div className="mt-1.5 truncate text-xs text-slate-300">
+            {data.kpis.active_alert_rooms.length > 0
+              ? `Rooms: ${data.kpis.active_alert_rooms.join(', ')}`
+              : 'All rooms operating normally'}
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t('dashboard.solarCoverage')}</span>
-            <Sun className="h-4 w-4 text-amber-500" />
+        <div className="rounded-2xl border border-emerald-500/30 bg-[#0B1120]/90 p-5 shadow-[0_0_24px_rgba(16,185,129,0.08)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
+            <span>SDG 13 Carbon Prevented</span>
+            <Leaf className="h-4 w-4 text-emerald-400" />
           </div>
-          <div className="font-mono-num mt-2 text-2xl font-extrabold text-amber-600">
-            {data.kpis.solar_coverage_pct}%
+          <div className="font-mono-num mt-2 text-3xl font-extrabold text-emerald-400">
+            {data.kpis.sdg13_co2_saved_kg.toFixed(2)} <span className="text-base">kg CO₂</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">{data.kpis.solar_kw} kW rooftop PV [Simulated]</div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t('dashboard.co2Avoided')}</span>
-            <Leaf className="h-4 w-4 text-emerald-600" />
+          <div className="mt-1.5 font-mono-num text-xs text-slate-400">
+            SDG 7: {data.kpis.sdg7_kwh_saved.toFixed(1)} kWh • ₹{data.kpis.sdg_cost_saved_inr.toFixed(2)}
           </div>
-          <div className="font-mono-num mt-2 text-2xl font-extrabold text-emerald-700">
-            {data.kpis.co2_saved_kg} kg
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">{data.kpis.kwh_saved} kWh verified saved</div>
         </div>
       </div>
 
-      {/* Hackathon Demo Quick Triggers (Section 16) */}
-      <div className="rounded-2xl border border-teal-200 bg-gradient-to-r from-teal-50/80 via-white to-sky-50/70 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">{t('dashboard.demoScenarios')}</h2>
-            <p className="text-xs text-slate-600">
-              Trigger live prototype scenarios with clearly labeled simulated readings and notifications.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'scenario_1', label: t('dashboard.scenario1') },
-              { id: 'scenario_2', label: t('dashboard.scenario2') },
-              { id: 'scenario_3', label: t('dashboard.scenario3') },
-              { id: 'pump_fault', label: t('dashboard.scenarioPump') },
-            ].map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                disabled={busyScenario === sc.id}
-                onClick={() => runDemo(sc.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 shadow-2xs hover:bg-teal-50 disabled:opacity-50"
-              >
-                <Play className="h-3 w-3 fill-teal-600 text-teal-600" />
-                {sc.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {scenarioFeedback ? (
-          <div className="mt-3 rounded-xl border border-teal-200 bg-white px-3.5 py-2 text-xs font-medium text-teal-900">
-            {scenarioFeedback}
-          </div>
-        ) : null}
-      </div>
-
-      {/* Charts Row */}
+      {/* Center Split: Interactive Sankey Flow (Left) + Live Classroom Waste & Notification Feed (Right) */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">{t('dashboard.campusTrend')}</h2>
-            <span className="text-[11px] font-medium text-slate-500">Total Campus Demand (kW)</span>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data.load_trend}>
-                <defs>
-                  <linearGradient id="cgLoadGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0d9488" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#0d9488" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="hour_label" tick={{ fontSize: 11 }} stroke="#64748b" />
-                <YAxis tick={{ fontSize: 11 }} stroke="#64748b" unit=" kW" />
-                <Tooltip />
-                <Area type="monotone" dataKey="total_kw" stroke="#0f766e" strokeWidth={2.5} fill="url(#cgLoadGrad)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+        <div className="lg:col-span-7">
+          <SankeyEnergyFlow
+            totalKw={data.totals.live_kw}
+            solarKw={data.telemetry_pill.solar_kw}
+            breakdown={data.appliance_breakdown}
+          />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">{t('dashboard.nilmBreakdown')}</h2>
-            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-              Conf: {(data.nilm_snapshot.confidence * 100).toFixed(0)}%
-            </span>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={nilmBars} layout="vertical" margin={{ left: 16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis type="number" tick={{ fontSize: 11 }} stroke="#64748b" unit=" kW" />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} stroke="#334155" width={85} />
-                <Tooltip />
-                <Bar dataKey="kw" radius={[0, 6, 6, 0]}>
-                  {nilmBars.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Building Meters & Recent Alerts */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Building2 className="h-4 w-4 text-teal-600" />
-            {t('dashboard.buildingStatus')}
-          </h2>
-          <div className="space-y-3">
-            {data.buildings.map((b) => (
-              <div key={b.building_id} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">{b.building_name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      Meter: {b.meter_id} • {b.source} • {b.freshness_sec}s ago
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono-num text-sm font-extrabold text-slate-900">{b.power_kw} kW</div>
-                    <div className="font-mono-num text-[11px] text-slate-500">
-                      {b.voltage_v}V • PF {b.power_factor}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
+        <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg lg:col-span-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">{t('dashboard.recentAlerts')}</h2>
-            <Link to="/notifications" className="text-xs font-semibold text-teal-700 hover:underline">
-              View All →
+            <div>
+              <h2 className="text-sm font-bold text-white">Live Classroom Waste &amp; Notification Feed</h2>
+              <p className="text-[11px] text-slate-400">Closed-loop multi-signal alerts &amp; verification status</p>
+            </div>
+            <Link to="/notifications" className="text-xs font-semibold text-cyan-300 hover:underline">
+              All Alerts →
             </Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-[11px] text-slate-500">
-                  <th className="pb-2 font-semibold">Location</th>
-                  <th className="pb-2 font-semibold">Appliances / Fault</th>
-                  <th className="pb-2 font-semibold">Priority</th>
-                  <th className="pb-2 font-semibold">Status</th>
-                  <th className="pb-2 font-semibold text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.recent_alerts.map((a) => (
-                  <tr key={a.alert_id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-2">
-                      <div className="font-semibold text-slate-900">{a.room_number || a.building_name}</div>
-                      <div className="text-[10px] text-slate-500">{a.assigned_name || 'Unassigned'}</div>
-                    </td>
-                    <td className="py-2.5 pr-2">
-                      <div className="text-slate-700">{a.detected_appliances}</div>
-                      <div className="font-mono-num text-[11px] text-rose-600">{a.est_waste_kw} kW</div>
-                    </td>
-                    <td className="py-2.5 pr-2">
-                      <PriorityBadge priority={a.priority} />
-                    </td>
-                    <td className="py-2.5 pr-2">
-                      <AlertStatusBadge status={a.status} />
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <Link
-                        to={`/alerts/${a.alert_id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-teal-50 hover:text-teal-800"
-                      >
-                        Inspect <ArrowRight className="h-3 w-3" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          <div className="flex-1 space-y-2.5 overflow-y-auto max-h-72 pr-1">
+            {data.active_alerts.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+                No active waste alerts right now. All classrooms verified.
+              </div>
+            ) : (
+              data.active_alerts.map((al) => (
+                <div
+                  key={al.alert_id}
+                  className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 transition hover:border-rose-500/40"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-rose-500" />
+                        <span className="text-xs font-bold text-white">
+                          {al.room_number || al.building_name}
+                        </span>
+                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                          {al.priority}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                          {al.status}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-300">
+                        {al.detected_appliances} •{' '}
+                        <span className="font-mono-num font-bold text-rose-400">{al.est_waste_kw} kW</span>
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        Assigned: {al.assigned_name || 'Estate Engineer'} ({(al.assigned_language || 'en').toUpperCase()})
+                      </p>
+                    </div>
+                    <Link
+                      to={`/alerts/${al.alert_id}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/25"
+                    >
+                      Verify <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+                  <div className="mt-2">
+                    <VoiceAlertButton
+                      text={`Alert in ${al.room_number || al.building_name}: ${al.detected_appliances} running at ${al.est_waste_kw} kilowatts.`}
+                      lang={(al.assigned_language as any) || 'en'}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Live Appliance Consumption, Cost & Waste Estimator + Monthly/Annual Loss Projection */}
+      <ApplianceCostWasteTable data={data} />
+
+      {/* Bottom Row: Virtual Tank + Solar Scheduler | Wi-Fi + QR Occupancy | AI Proof Badges */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Virtual Water Tank + Solar Pump Scheduler */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg lg:col-span-4">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+              <Droplets className="h-4 w-4 text-cyan-400" />
+              Virtual Tank &amp; Solar Pump Scheduler
+            </h2>
+            <Link to="/solar-pumps" className="text-[11px] font-semibold text-cyan-300 hover:underline">
+              Details →
+            </Link>
+          </div>
+          <div className="mt-4 flex items-center gap-4">
+            <div className="relative h-24 w-14 overflow-hidden rounded-xl border border-cyan-500/40 bg-slate-950">
+              <div
+                className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-cyan-500 to-teal-400 transition-all"
+                style={{ height: `${data.pump_solar.virtual_tank_pct}%` }}
+              />
+              <div className="relative z-10 flex h-full items-center justify-center font-mono-num text-xs font-extrabold text-white drop-shadow">
+                {data.pump_solar.virtual_tank_pct}%
+              </div>
+            </div>
+            <div className="flex-1 space-y-1.5 text-xs">
+              <div className="font-semibold text-emerald-300">
+                Optimal Solar Window: {data.pump_solar.optimal_window}
+              </div>
+              <div className="text-slate-300">{data.pump_solar.tank_status}</div>
+              <div className="text-[11px] text-slate-400">
+                Avoid 6:00 PM – 10:00 PM peak tariff (₹{data.tariff_engine.peak_evening_rate_inr.toFixed(2)}/kWh)
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Ground-Floor Wi-Fi + QR Occupancy Tracker */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+              <Wifi className="h-4 w-4 text-emerald-400" />
+              Classroom Wi-Fi &amp; QR Occupancy Tracker
+            </h2>
+            <Link to="/classrooms" className="text-[11px] font-semibold text-cyan-300 hover:underline">
+              QR Manager →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {data.occupancy_tracker.slice(0, 6).map((rm) => (
+              <Link
+                key={rm.room_id}
+                to={`/checkout/${rm.room_id}`}
+                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs transition hover:border-cyan-500/40"
+              >
+                <div>
+                  <div className="font-bold text-white">{rm.room_number}</div>
+                  <div className="font-mono-num text-[10px] text-slate-400">
+                    Wi-Fi: {rm.wifi_count ?? '-'} • {rm.qr_status}
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    rm.occupancy_state === 'Occupied'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : rm.occupancy_state === 'Empty'
+                      ? 'bg-rose-500/20 text-rose-300'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {rm.occupancy_state}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* AI Accuracy & Forecast Proof Badges */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg lg:col-span-3">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+            <Cpu className="h-4 w-4 text-indigo-400" />
+            AI Validation Benchmarks
+          </h2>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-300">
+                <span>NILM Accuracy (F1-Score)</span>
+                <ShieldCheck className="h-3.5 w-3.5" />
+              </div>
+              <div className="font-mono-num mt-1 text-xl font-extrabold text-white">
+                {data.ai_benchmarks.nilm_accuracy_pct}%{' '}
+                <span className="text-xs font-normal text-slate-400">(MAE {data.ai_benchmarks.nilm_mae_w} W)</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3">
+              <div className="text-[11px] font-semibold text-cyan-300">Next-Day Forecast Error (MAPE)</div>
+              <div className="font-mono-num mt-1 text-xl font-extrabold text-white">
+                {data.ai_benchmarks.forecast_mape_pct}%{' '}
+                <span className="text-xs font-normal text-slate-400">(RMSE {data.ai_benchmarks.forecast_rmse_kwh} kWh)</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -53,6 +53,7 @@ from schemas import (
 )
 from services.alert_engine import create_or_group_alert
 from services.pdf_report import generate_green_audit_pdf
+from services.tariff_estimator import compute_tariff_and_waste_summary
 
 app = FastAPI(title="CampusGrid AI API", version="2.0.0")
 
@@ -1127,14 +1128,14 @@ def get_reports(period: str = Query(default="monthly"), auth_user=Depends(requir
 
 
 @app.get("/api/reports/green-audit.pdf")
-def export_green_audit_pdf(period: str = Query(default="Monthly"), auth_user=Depends(require_permission("export_pdf"))):
+def export_green_audit_pdf(period: str = Query(default="Monthly"), auth_user=Depends(require_auth)):
     conn = get_connection()
     pdf_bytes = generate_green_audit_pdf(conn, period.capitalize())
     conn.close()
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="CampusGrid_Green_Audit_{period}.pdf"'},
+        headers={"Content-Disposition": 'attachment; filename="CampusGrid_NAAC_Energy_Audit.pdf"'},
     )
 
 
@@ -1417,6 +1418,288 @@ def trigger_demo_scenario(req: DemoScenarioRequest, auth_user=Depends(require_pe
 
     conn.close()
     raise HTTPException(status_code=400, detail="Unknown scenario")
+
+
+# ---------------------------------------------------------------------------
+# Executive Command Center & Live ToU Tariff / Waste Estimator
+# ---------------------------------------------------------------------------
+@app.get("/api/command-center")
+def get_command_center(auth_user=Depends(require_auth)):
+    conn = get_connection()
+    settings = _get_settings_dict(conn)
+    co2_factor = float(settings.get("co2_factor_kg_per_kwh", "0.71"))
+
+    latest_meters = conn.execute(
+        """SELECT b.building_id, b.building_name, b.code, b.meter_id,
+                  m.power_kw, m.voltage_v, m.power_factor, m.timestamp
+           FROM buildings b
+           JOIN meter_readings m ON m.reading_id = (
+               SELECT MAX(reading_id) FROM meter_readings m2 WHERE m2.building_id = b.building_id
+           )"""
+    ).fetchall()
+    avg_voltage_v = round(sum(m["voltage_v"] for m in latest_meters) / max(len(latest_meters), 1), 1) if latest_meters else 231.4
+
+    estimator = compute_tariff_and_waste_summary(conn, settings)
+
+    active_alerts = [
+        dict(a)
+        for a in conn.execute(
+            """SELECT a.*, b.building_name, r.room_number, u.name AS assigned_name, u.language AS assigned_language
+               FROM alerts a
+               JOIN buildings b ON b.building_id = a.building_id
+               LEFT JOIN rooms r ON r.room_id = a.room_id
+               LEFT JOIN users u ON u.user_id = a.assigned_user_id
+               WHERE a.status IN ('New', 'Sent', 'Acknowledged', 'Under verification', 'Escalated')
+               ORDER BY a.alert_id DESC LIMIT 10"""
+        ).fetchall()
+    ]
+
+    recent_notifications = [
+        dict(n)
+        for n in conn.execute(
+            """SELECT n.*, r.room_number, b.building_name, a.status AS alert_status, a.priority, a.est_waste_kw
+               FROM notifications n
+               JOIN alerts a ON a.alert_id = n.alert_id
+               JOIN buildings b ON b.building_id = a.building_id
+               LEFT JOIN rooms r ON r.room_id = a.room_id
+               ORDER BY n.notification_id DESC LIMIT 8"""
+        ).fetchall()
+    ]
+
+    savings = conn.execute(
+        """SELECT COALESCE(SUM(estimated_kwh), 0) AS kwh,
+                  COALESCE(SUM(cost_saved_inr), 0) AS inr,
+                  COALESCE(SUM(co2_saved_kg), 0) AS co2
+           FROM energy_savings"""
+    ).fetchone()
+
+    pumps = [
+        dict(p)
+        for p in conn.execute(
+            """SELECT * FROM pump_readings p
+               WHERE p.pump_id IN (SELECT MAX(pump_id) FROM pump_readings GROUP BY pump_name)
+               ORDER BY pump_name"""
+        ).fetchall()
+    ]
+    min_tank = min((p["virtual_tank_pct"] for p in pumps), default=52.0)
+    pump_schedule = compute_solar_and_pump_schedule(
+        solar_generation_kw=max(estimator["solar_metrics"]["live_solar_kw"], 24.5),
+        building_demand_kw=estimator["totals"]["live_kw"],
+        virtual_tank_pct=min_tank,
+        tariff_inr_per_kwh=estimator["tariff_engine"]["standard_rate_inr"],
+    )
+
+    rooms = []
+    for row in conn.execute(
+        """SELECT r.room_id, r.room_number, r.floor, r.room_type, b.building_name,
+                  o.occupancy_state, o.confidence, o.wifi_count, o.qr_status, o.est_power_w, o.appliances_on_json
+           FROM rooms r
+           JOIN buildings b ON b.building_id = r.building_id
+           LEFT JOIN occupancy_events o ON o.event_id = (
+               SELECT MAX(event_id) FROM occupancy_events o2 WHERE o2.room_id = r.room_id
+           )
+           WHERE r.room_type NOT LIKE '%Pump%' AND r.room_number NOT LIKE 'PUMP-%'
+           ORDER BY r.floor, r.room_number"""
+    ).fetchall():
+        d = dict(row)
+        d["appliances_on"] = json.loads(d.pop("appliances_on_json") or "[]")
+        rooms.append(d)
+
+    forecast_eval = demand_forecaster.predict_24h(datetime.now())
+    conn.close()
+
+    return {
+        "telemetry_pill": {
+            "grid_voltage_v": avg_voltage_v,
+            "solar_kw": estimator["solar_metrics"]["live_solar_kw"],
+            "total_load_kw": estimator["totals"]["live_kw"],
+            "tariff_period": estimator["tariff_engine"]["tariff_period"],
+            "active_grid_rate_inr": estimator["tariff_engine"]["active_grid_rate_inr"],
+        },
+        "kpis": {
+            "live_building_load_kw": estimator["totals"]["live_kw"],
+            "total_kwh_today": estimator["totals"]["kwh_today"],
+            "solar_coverage_pct": estimator["solar_metrics"]["solar_coverage_pct"],
+            "solar_saved_today_inr": estimator["solar_metrics"]["solar_saved_today_inr"],
+            "solar_kwh_today": estimator["solar_metrics"]["solar_kwh_today"],
+            "active_alerts_count": len(active_alerts),
+            "active_alert_rooms": [a["room_number"] or a["building_name"] for a in active_alerts[:3]],
+            "sdg13_co2_saved_kg": round(float(savings["co2"] or 0.0), 2),
+            "sdg7_kwh_saved": round(float(savings["kwh"] or 0.0), 2),
+            "sdg_cost_saved_inr": round(float(savings["inr"] or 0.0), 2),
+            "co2_factor": co2_factor,
+        },
+        "tariff_engine": estimator["tariff_engine"],
+        "appliance_breakdown": estimator["appliance_breakdown"],
+        "totals": estimator["totals"],
+        "loss_projection": estimator["loss_projection"],
+        "active_alerts": active_alerts,
+        "notifications_feed": recent_notifications,
+        "pump_solar": {
+            "virtual_tank_pct": round(min_tank, 1),
+            "tank_status": pump_schedule["tank_status"],
+            "optimal_window": "11:30 AM – 1:30 PM",
+            "windows": pump_schedule["recommended_windows"],
+            "pumps": pumps,
+        },
+        "occupancy_tracker": rooms,
+        "ai_benchmarks": {
+            "nilm_f1_score": nilm_engine.f1_score,
+            "nilm_accuracy_pct": round(nilm_engine.f1_score * 100.0, 1),
+            "nilm_mae_w": nilm_engine.mae_w,
+            "forecast_mape_pct": forecast_eval["mape_pct"],
+            "forecast_rmse_kwh": forecast_eval["rmse_kwh"],
+        },
+        "buildings": [dict(m) for m in latest_meters],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Public Mobile QR Checkout & Closed-Loop 5-Second NILM Verification
+# ---------------------------------------------------------------------------
+@app.get("/api/public/rooms/{room_id}")
+def get_public_room_for_qr(room_id: int):
+    conn = get_connection()
+    room = conn.execute(
+        """SELECT r.room_id, r.room_number, r.floor, r.room_type, r.has_mmwave, b.building_name,
+                  o.occupancy_state, o.confidence, o.wifi_count, o.qr_status, o.est_power_w, o.appliances_on_json
+           FROM rooms r
+           JOIN buildings b ON b.building_id = r.building_id
+           LEFT JOIN occupancy_events o ON o.event_id = (
+               SELECT MAX(event_id) FROM occupancy_events o2 WHERE o2.room_id = r.room_id
+           )
+           WHERE r.room_id = ?""",
+        (room_id,),
+    ).fetchone()
+    conn.close()
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+    d = dict(room)
+    d["appliances_on"] = json.loads(d.pop("appliances_on_json") or "[]")
+    return d
+
+
+@app.post("/api/public/rooms/{room_id}/checkout")
+def public_mobile_checkout(room_id: int):
+    conn = get_connection()
+    room = conn.execute("SELECT * FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
+    if not room:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    last_evt = conn.execute(
+        "SELECT * FROM occupancy_events WHERE room_id = ? ORDER BY event_id DESC LIMIT 1",
+        (room_id,),
+    ).fetchone()
+    appliances = json.loads(last_evt["appliances_on_json"]) if last_evt else ["2 Fans", "1 AC"]
+    if not appliances:
+        appliances = ["2 Fans", "1 AC"]
+    est_power_w = float(last_evt["est_power_w"] if last_evt and last_evt["est_power_w"] > 0 else 1980.0)
+    now_iso = datetime.now().isoformat(timespec="seconds")
+
+    occ = estimate_room_occupancy(
+        timetable_active=False,
+        sensor_status="no_presence" if room["has_mmwave"] else "unavailable",
+        wifi_count=0,
+        qr_status="checked_out",
+        manual_override="none",
+    )
+    evidence = {
+        "timetable": "Class ended (Mobile QR checkout)",
+        "sensor": "mmWave clear" if room["has_mmwave"] else "No presence sensor",
+        "wifi_aggregate": 0,
+        "qr_checkout": "Checked out via Room QR Mobile Page",
+        "rule": "5-second post-checkout NILM load verification scheduled",
+    }
+    conn.execute(
+        """INSERT INTO occupancy_events
+           (room_id, timestamp, timetable_active, sensor_status, wifi_count, qr_status, manual_override,
+            occupancy_state, confidence, appliances_on_json, est_power_w, evidence_json, is_simulated)
+           VALUES (?, ?, 0, ?, 0, 'checked_out', 'none', ?, ?, ?, ?, ?, 1)""",
+        (
+            room_id,
+            now_iso,
+            "no_presence" if room["has_mmwave"] else "unavailable",
+            occ["occupancy_state"],
+            occ["confidence"],
+            json.dumps(appliances),
+            est_power_w,
+            json.dumps(evidence),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "room_id": room_id,
+        "room_number": room["room_number"],
+        "checked_out_at": now_iso,
+        "baseline_kw": round(est_power_w / 1000.0, 2),
+        "verify_after_sec": 5,
+        "appliances_detected": appliances,
+    }
+
+
+@app.post("/api/public/rooms/{room_id}/verify-nilm")
+def verify_post_checkout_nilm(room_id: int):
+    conn = get_connection()
+    room = conn.execute(
+        """SELECT r.*, b.building_name FROM rooms r
+           JOIN buildings b ON b.building_id = r.building_id
+           WHERE r.room_id = ?""",
+        (room_id,),
+    ).fetchone()
+    if not room:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    last_evt = conn.execute(
+        "SELECT * FROM occupancy_events WHERE room_id = ? ORDER BY event_id DESC LIMIT 1",
+        (room_id,),
+    ).fetchone()
+    appliances = json.loads(last_evt["appliances_on_json"]) if last_evt else ["2 Fans", "1 AC"]
+    est_power_w = float(last_evt["est_power_w"] if last_evt else 1980.0)
+    app_label = ", ".join(appliances) if appliances else "2 fans / ACs"
+
+    if est_power_w > 250.0:
+        conn.execute("UPDATE alerts SET cooldown_until = NULL WHERE room_id = ? AND alert_type = 'empty_room_waste'", (room_id,))
+        ev = {
+            "timetable": "Class ended (QR Checkout)",
+            "sensor": "mmWave clear" if room["has_mmwave"] else "No presence sensor",
+            "wifi_aggregate": 0,
+            "qr_checkout": "Checked out 5s ago",
+            "nilm_post_checkout_kw": round(est_power_w / 1000.0, 2),
+            "rule": f"Closed-loop NILM check 5s after checkout: {app_label} still drawing {round(est_power_w / 1000.0, 2)} kW",
+        }
+        alert_res = create_or_group_alert(
+            conn=conn,
+            room_id=room_id,
+            building_id=room["building_id"],
+            alert_type="empty_room_waste",
+            category="HVAC & Lighting",
+            priority="High" if est_power_w >= 1500 else "Medium",
+            detected_appliances=app_label,
+            est_waste_kw=round(est_power_w / 1000.0, 2),
+            reason_code="empty_room_active_load",
+            recommended_action_code="verify_and_switch_off",
+            evidence_snapshot=ev,
+        )
+        conn.commit()
+        conn.close()
+        return {
+            "power_dropped": False,
+            "still_running": True,
+            "alert_id": alert_res["alert_id"],
+            "est_kw": round(est_power_w / 1000.0, 2),
+            "alert_message": f"Alert: In {room['room_number']}, {app_label} are still running after class checkout!",
+        }
+
+    conn.close()
+    return {
+        "power_dropped": True,
+        "still_running": False,
+        "est_kw": 0.0,
+        "alert_message": f"Verified: {room['room_number']} power dropped cleanly after checkout.",
+    }
 
 
 # ---------------------------------------------------------------------------

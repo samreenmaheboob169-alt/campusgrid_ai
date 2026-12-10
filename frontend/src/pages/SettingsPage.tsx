@@ -105,7 +105,9 @@ export const SettingsPage: React.FC = () => {
           <div className="grid gap-3 sm:grid-cols-2">
             {[
               { key: 'co2_factor_kg_per_kwh', label: 'CO2 Emissions Factor (kg/kWh)' },
-              { key: 'tariff_inr_per_kwh', label: 'Electricity Tariff (₹/kWh)' },
+              { key: 'tariff_inr_per_kwh', label: 'Standard Institutional Tariff (₹/kWh)' },
+              { key: 'peak_tariff_inr_per_kwh', label: 'Peak Evening Tariff 6–10 PM (₹/kWh)' },
+              { key: 'solar_tariff_inr_per_kwh', label: 'Rooftop Solar Offset Rate (₹/kWh)' },
               { key: 'co2_source', label: 'Emissions Factor Source' },
               { key: 'co2_applicable_period', label: 'Applicable Period' },
               { key: 'alert_cooldown_minutes', label: 'Alert Cooldown (minutes)' },

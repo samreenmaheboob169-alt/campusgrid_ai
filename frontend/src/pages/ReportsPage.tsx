@@ -9,7 +9,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { apiRequest, downloadPdfReport } from '../api/client';
+import { apiRequest } from '../api/client';
+import { generateAndDownloadAuditPdf } from '../utils/pdfAudit';
 import { useAuth } from '../api/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { SimulatedBadge } from '../components/Badges';
@@ -62,7 +63,7 @@ export const ReportsPage: React.FC = () => {
   const handleExportPdf = async () => {
     setDownloading(true);
     try {
-      await downloadPdfReport(period);
+      await generateAndDownloadAuditPdf();
     } finally {
       setDownloading(false);
     }

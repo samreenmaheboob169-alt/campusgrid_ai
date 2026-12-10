@@ -15,6 +15,7 @@ import { SolarPumpsPage } from './pages/SolarPumpsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { MobileCheckoutPage } from './pages/MobileCheckoutPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; requiredPerm?: string }> = ({
   children,
@@ -41,6 +42,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<WelcomePage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/checkout/:roomId" element={<MobileCheckoutPage />} />
             <Route
               path="/dashboard"
               element={
