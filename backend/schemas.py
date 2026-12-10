@@ -110,3 +110,24 @@ class RoomCreateRequest(BaseModel):
     rated_lab_w: float = 0
     has_mmwave: int = 1
     has_controller: int = 1
+
+
+class FeederControlRequest(BaseModel):
+    category: str  # ac | lights | lab
+    state: str  # ON | OFF
+
+
+class FanMitigationRequest(BaseModel):
+    room_number: str = "LH-204"
+    mode: str  # cutoff | dispatch
+
+
+class PumpControlRequest(BaseModel):
+    pump_id: str  # sump_1 | borewell_2
+    mode: str  # START | STOP | SOLAR-AUTO
+
+
+class ProtectionControlRequest(BaseModel):
+    dry_run_protection: Optional[bool] = None
+    under_voltage_protection: Optional[bool] = None
+    safe_limit_kw: Optional[float] = None

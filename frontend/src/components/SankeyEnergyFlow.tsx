@@ -30,19 +30,19 @@ export const SankeyEnergyFlow: React.FC<SankeyEnergyFlowProps> = ({
   let currentOffsetY = sourceY;
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 text-slate-100 shadow-lg">
+    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-[#0F172A] shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-            <Activity className="h-4 w-4 text-cyan-400" />
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#0F172A]">
+            <Activity className="h-4 w-4 text-[#2563EB]" />
             Interactive NILM Sankey Energy Flow
           </h2>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-500">
             1 Main Building Meter ({totalKw.toFixed(2)} kW) disaggregated across 4 load categories
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono-num text-[11px] font-semibold text-cyan-300">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono-num text-[11px] font-bold text-[#D97706]">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F59E0B]" />
           Solar Offset: {solarKw.toFixed(1)} kW
         </span>
       </div>
@@ -51,9 +51,9 @@ export const SankeyEnergyFlow: React.FC<SankeyEnergyFlowProps> = ({
         <svg viewBox="0 0 640 280" className="h-64 w-full min-w-[460px]">
           <defs>
             {breakdown.map((row, i) => (
-              <linearGradient key={row.category} id={`sankeyGrad-${i}`} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.65" />
-                <stop offset="100%" stopColor={row.color} stopOpacity="0.88" />
+              <linearGradient key={row.category} id={`sankeyDayGrad-${i}`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#2563EB" stopOpacity="0.32" />
+                <stop offset="100%" stopColor={row.color} stopOpacity="0.62" />
               </linearGradient>
             ))}
           </defs>
@@ -64,27 +64,27 @@ export const SankeyEnergyFlow: React.FC<SankeyEnergyFlowProps> = ({
             y={sourceY}
             width="138"
             height={sourceHeight}
-            rx="12"
-            fill="#0f172a"
-            stroke="#22d3ee"
-            strokeWidth="1.5"
+            rx="14"
+            fill="#F4F7FB"
+            stroke="#2563EB"
+            strokeWidth="1.8"
           />
-          <text x="85" y={sourceY + 56} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="600">
+          <text x="85" y={sourceY + 56} textAnchor="middle" fill="#475569" fontSize="10.5" fontWeight="700">
             MAIN SMART METER
           </text>
           <text
             x="85"
             y={sourceY + 84}
             textAnchor="middle"
-            fill="#ffffff"
+            fill="#0F172A"
             fontSize="20"
             fontWeight="800"
             fontFamily="JetBrains Mono, monospace"
           >
             {totalKw.toFixed(2)} kW
           </text>
-          <text x="85" y={sourceY + 108} textAnchor="middle" fill="#34d399" fontSize="10" fontWeight="600">
-            100% Real-Time Feed
+          <text x="85" y={sourceY + 108} textAnchor="middle" fill="#10B981" fontSize="10" fontWeight="700">
+            Live Telemetry Active
           </text>
 
           {/* Sankey Ribbons & Target Nodes */}
@@ -117,34 +117,34 @@ export const SankeyEnergyFlow: React.FC<SankeyEnergyFlowProps> = ({
                 onMouseEnter={() => setHovered(row.category)}
                 onMouseLeave={() => setHovered(null)}
                 className="cursor-pointer transition-opacity"
-                style={{ opacity: hovered && !isHover ? 0.42 : 1 }}
+                style={{ opacity: hovered && !isHover ? 0.45 : 1 }}
               >
-                <path d={pathD} fill={`url(#sankeyGrad-${idx})`} />
+                <path d={pathD} fill={`url(#sankeyDayGrad-${idx})`} />
                 <rect
                   x="442"
                   y={targetY}
                   width="184"
                   height={targetH}
                   rx="10"
-                  fill="#0f172a"
-                  stroke={hasWaste ? '#f43f5e' : row.color}
-                  strokeWidth={isHover || hasWaste ? '1.8' : '1.2'}
+                  fill="#FFFFFF"
+                  stroke={hasWaste ? '#EF4444' : row.color}
+                  strokeWidth={isHover || hasWaste ? '1.8' : '1.3'}
                 />
                 <circle cx="458" cy={targetY + 21} r="5" fill={row.color} />
-                <text x="470" y={targetY + 17} fill="#f8fafc" fontSize="11.5" fontWeight="700">
+                <text x="470" y={targetY + 17} fill="#0F172A" fontSize="11.5" fontWeight="700">
                   {row.category}
                 </text>
                 <text
                   x="470"
                   y={targetY + 32}
-                  fill="#94a3b8"
+                  fill="#475569"
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
                   {row.live_kw.toFixed(2)} kW ({row.share_pct.toFixed(1)}%)
                 </text>
                 {hasWaste ? (
-                  <text x="616" y={targetY + 17} textAnchor="end" fill="#fb7185" fontSize="9.5" fontWeight="700">
+                  <text x="616" y={targetY + 17} textAnchor="end" fill="#EF4444" fontSize="9.5" fontWeight="800">
                     WASTE
                   </text>
                 ) : null}
@@ -155,27 +155,27 @@ export const SankeyEnergyFlow: React.FC<SankeyEnergyFlowProps> = ({
       </div>
 
       {/* Hover / Active Waste Detail Strip */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2 text-xs">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F4F7FB] px-3.5 py-2 text-xs">
         {hovered ? (
           (() => {
             const match = breakdown.find((b) => b.category === hovered);
             if (!match) return null;
             return (
-              <div className="flex items-center gap-2 text-slate-200">
+              <div className="flex items-center gap-2 text-[#0F172A]">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: match.color }} />
                 <b>{match.category}:</b>
                 <span className="font-mono-num">
                   {match.live_kw.toFixed(2)} kW ({match.share_pct}%)
                 </span>
-                <span className={match.wasted_kw > 0 ? 'text-rose-400 font-semibold' : 'text-emerald-400'}>
+                <span className={match.wasted_kw > 0 ? 'font-bold text-[#EF4444]' : 'font-semibold text-[#10B981]'}>
                   — {match.waste_detail}
                 </span>
               </div>
             );
           })()
         ) : (
-          <div className="flex items-center gap-2 text-slate-400">
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+          <div className="flex items-center gap-2 text-slate-500">
+            <AlertTriangle className="h-3.5 w-3.5 text-[#F59E0B]" />
             Hover any load stream to inspect live kW share and detected room/pump waste.
           </div>
         )}

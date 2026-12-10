@@ -100,6 +100,33 @@ def generate_green_audit_pdf(conn: sqlite3.Connection, period_label: str = "Mont
         f"Emissions Source: {co2_source} ({co2_period}).",
         styles["Normal"],
     ))
+    story.append(Spacer(1, 12))
+
+    ops = conn.execute(
+        "SELECT timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr FROM control_operations_log ORDER BY op_id DESC LIMIT 12"
+    ).fetchall()
+    if ops:
+        story.append(Paragraph("<b>4. Engineer Control Operations Audit Log</b>", styles["Heading2"]))
+        op_data = [["Time", "Engineer", "Target Room / Circuit", "Action", "kW Reduced", "INR Saved"]]
+        for op in ops:
+            op_data.append([
+                op["timestamp"].replace("T", " "),
+                op["engineer_name"],
+                op["target_circuit"],
+                op["action"],
+                f"{op['kw_reduced']:.2f} kW",
+                f"INR {op['cost_saved_inr']:.2f}",
+            ])
+        t3 = Table(op_data, colWidths=[82, 72, 95, 130, 50, 51])
+        t3.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2563eb")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+            ("PADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t3)
 
     doc.build(story)
     pdf_bytes = buffer.getvalue()

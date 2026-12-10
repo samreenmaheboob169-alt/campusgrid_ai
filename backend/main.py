@@ -39,10 +39,14 @@ from schemas import (
     CorrectiveActionRequest,
     CsvUploadRequest,
     DemoScenarioRequest,
+    FanMitigationRequest,
+    FeederControlRequest,
     LanguageUpdateRequest,
     LoginRequest,
     ManualOccupancyRequest,
+    ProtectionControlRequest,
     PumpAcknowledgeRequest,
+    PumpControlRequest,
     QrCheckoutRequest,
     RegisterRequest,
     RoomCreateRequest,
@@ -1506,6 +1510,13 @@ def get_command_center(auth_user=Depends(require_auth)):
         rooms.append(d)
 
     forecast_eval = demand_forecaster.predict_24h(datetime.now())
+    avg_pf = round(sum(m["power_factor"] for m in latest_meters) / max(len(latest_meters), 1), 2) if latest_meters else 0.96
+    op_logs = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM control_operations_log ORDER BY op_id DESC LIMIT 15"
+        ).fetchall()
+    ]
     conn.close()
 
     return {
@@ -1516,6 +1527,26 @@ def get_command_center(auth_user=Depends(require_auth)):
             "tariff_period": estimator["tariff_engine"]["tariff_period"],
             "active_grid_rate_inr": estimator["tariff_engine"]["active_grid_rate_inr"],
         },
+        "meter_telemetry": {
+            "live_kw": estimator["totals"]["live_kw"],
+            "odometer_kwh": round(float(settings.get("meter_odometer_kwh", "48291.4")) + estimator["totals"]["kwh_today"] * 0.05, 1),
+            "grid_voltage_v": avg_voltage_v,
+            "frequency_hz": 50.0,
+            "power_factor": avg_pf,
+            "solar_input_kw": estimator["solar_metrics"]["live_solar_kw"],
+            "solar_coverage_pct": estimator["solar_metrics"]["solar_coverage_pct"],
+            "safe_limit_kw": float(settings.get("safe_limit_kw", "50.0")),
+        },
+        "device_controls": {
+            "ac_feeder_on": settings.get("ac_feeder_on", "1") == "1",
+            "lights_feeder_on": settings.get("lights_feeder_on", "1") == "1",
+            "lab_feeder_on": settings.get("lab_feeder_on", "1") == "1",
+            "sump_pump_mode": settings.get("sump_pump_mode", "SOLAR-AUTO"),
+            "borewell_pump_mode": settings.get("borewell_pump_mode", "START"),
+            "dry_run_protection": settings.get("dry_run_protection", "1") == "1",
+            "under_voltage_protection": settings.get("under_voltage_protection", "1") == "1",
+        },
+        "control_operations_log": op_logs,
         "kpis": {
             "live_building_load_kw": estimator["totals"]["live_kw"],
             "total_kwh_today": estimator["totals"]["kwh_today"],
@@ -1700,6 +1731,196 @@ def verify_post_checkout_nilm(room_id: int):
         "est_kw": 0.0,
         "alert_message": f"Verified: {room['room_number']} power dropped cleanly after checkout.",
     }
+
+
+# ---------------------------------------------------------------------------
+# Live Feeder, Fan Mitigation, Pump House Auto-Controller & Protection Logs
+# ---------------------------------------------------------------------------
+@app.post("/api/controls/feeder")
+def toggle_device_feeder(req: FeederControlRequest, auth_user=Depends(require_auth)):
+    key_map = {
+        "ac": ("ac_feeder_on", "Academic Block • Air Conditioners Feeder", 8.2),
+        "lights": ("lights_feeder_on", "Classrooms • Ceiling Fans & Lights Feeder", 2.4),
+        "lab": ("lab_feeder_on", "Lab Block • Equipment & Workstations Feeder", 4.6),
+    }
+    if req.category not in key_map or req.state not in ("ON", "OFF"):
+        raise HTTPException(status_code=400, detail="Invalid feeder category or state")
+
+    setting_key, circuit_label, est_kw = key_map[req.category]
+    conn = get_connection()
+    settings = _get_settings_dict(conn)
+    tariff = float(settings.get("tariff_inr_per_kwh", "8.00"))
+    val = "1" if req.state == "ON" else "0"
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (setting_key, val))
+
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    kw_reduced = est_kw if req.state == "OFF" else 0.0
+    cost_saved = round(kw_reduced * tariff * 2.0, 2)
+    action_text = (
+        f"[SIMULATED RELAY] Switched {req.category.upper()} Feeder {req.state}"
+        if req.state == "OFF"
+        else f"[SIMULATED RELAY] Restored {req.category.upper()} Feeder ON"
+    )
+    user_row = conn.execute("SELECT name FROM users WHERE user_id = ?", (auth_user["user_id"],)).fetchone()
+    eng_name = user_row["name"] if user_row else auth_user["email"]
+
+    conn.execute(
+        """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+           VALUES (?, ?, ?, ?, ?, ?, 'simulated_relay')""",
+        (now_iso, eng_name, circuit_label, action_text, kw_reduced, cost_saved),
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "ok", "category": req.category, "state": req.state, "kw_reduced": kw_reduced, "cost_saved_inr": cost_saved}
+
+
+@app.post("/api/controls/fans-mitigation")
+def mitigate_room_fans_lights(req: FanMitigationRequest, auth_user=Depends(require_auth)):
+    if req.mode not in ("cutoff", "dispatch"):
+        raise HTTPException(status_code=400, detail="mode must be 'cutoff' or 'dispatch'")
+    conn = get_connection()
+    settings = _get_settings_dict(conn)
+    tariff = float(settings.get("tariff_inr_per_kwh", "8.00"))
+    co2_factor = float(settings.get("co2_factor_kg_per_kwh", "0.71"))
+    now_iso = datetime.now().isoformat(timespec="seconds")
+
+    user_row = conn.execute("SELECT name FROM users WHERE user_id = ?", (auth_user["user_id"],)).fetchone()
+    eng_name = user_row["name"] if user_row else auth_user["email"]
+
+    room = conn.execute("SELECT * FROM rooms WHERE room_number = ?", (req.room_number,)).fetchone()
+    room_id = room["room_id"] if room else None
+
+    # Resolve open empty-room waste alerts for target room (or any open classroom waste alert)
+    open_alerts = conn.execute(
+        """SELECT * FROM alerts
+           WHERE alert_type = 'empty_room_waste'
+             AND status IN ('New', 'Sent', 'Acknowledged', 'Under verification', 'Escalated')
+             AND (? IS NULL OR room_id = ?)""",
+        (room_id, room_id),
+    ).fetchall()
+
+    total_kw_reduced = 0.0
+    total_cost_saved = 0.0
+    for al in open_alerts:
+        w_kw = float(al["est_waste_kw"] or 1.45)
+        est_kwh = round(w_kw * 2.0, 2)
+        c_saved = round(est_kwh * tariff, 2)
+        co2_saved = round(est_kwh * co2_factor, 2)
+        total_kw_reduced += w_kw
+        total_cost_saved += c_saved
+
+        conn.execute(
+            "UPDATE alerts SET status = 'Resolved', acknowledged_at = COALESCE(acknowledged_at, ?), resolved_at = ? WHERE alert_id = ?",
+            (now_iso, now_iso, al["alert_id"]),
+        )
+        conn.execute(
+            """INSERT INTO actions (alert_id, user_id, room_state_verified, action_taken, notes, controller_requested, controller_confirmed, is_simulated, timestamp)
+               VALUES (?, ?, 'Empty', ?, 'Executed from Command Center device controls', ?, ?, 1, ?)""",
+            (
+                al["alert_id"],
+                auth_user["user_id"],
+                "Turned Fans & Lights OFF via smart relay cutoff [SIMULATED]" if req.mode == "cutoff" else "Dispatched floor attender — physical switch-off verified",
+                1 if req.mode == "cutoff" else 0,
+                1 if req.mode == "cutoff" else 0,
+                now_iso,
+            ),
+        )
+        if not conn.execute("SELECT saving_id FROM energy_savings WHERE alert_id = ?", (al["alert_id"],)).fetchone():
+            conn.execute(
+                """INSERT INTO energy_savings (alert_id, baseline_kw, post_action_kw, estimated_kwh, cost_saved_inr, co2_saved_kg, emissions_factor, verified_at)
+                   VALUES (?, ?, 0.15, ?, ?, ?, ?, ?)""",
+                (al["alert_id"], round(w_kw + 0.15, 2), est_kwh, c_saved, co2_saved, co2_factor, now_iso),
+            )
+
+    if room_id:
+        conn.execute(
+            """INSERT INTO occupancy_events
+               (room_id, timestamp, timetable_active, sensor_status, wifi_count, qr_status, manual_override,
+                occupancy_state, confidence, appliances_on_json, est_power_w, evidence_json, is_simulated)
+               VALUES (?, ?, 0, 'no_presence', 0, 'checked_out', 'Empty', 'Empty', 0.98, '[]', 0, ?, 1)""",
+            (room_id, now_iso, json.dumps({"rule": f"Verified empty & switched off ({req.mode})"})),
+        )
+
+    if total_kw_reduced == 0.0:
+        total_kw_reduced = 1.25
+        total_cost_saved = round(total_kw_reduced * tariff * 2.0, 2)
+
+    action_desc = (
+        f"Turn Fans/Lights OFF [SIMULATED RELAY] ({req.room_number})"
+        if req.mode == "cutoff"
+        else f"Dispatched Floor Attender & Verified Switch-Off ({req.room_number})"
+    )
+    conn.execute(
+        """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (now_iso, eng_name, f"{req.room_number} • Fans & Lights", action_desc, round(total_kw_reduced, 2), round(total_cost_saved, 2), req.mode),
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "mitigated", "room": req.room_number, "kw_reduced": round(total_kw_reduced, 2), "cost_saved_inr": round(total_cost_saved, 2)}
+
+
+@app.post("/api/controls/pump")
+def control_pump_house(req: PumpControlRequest, auth_user=Depends(require_auth)):
+    if req.pump_id not in ("sump_1", "borewell_2") or req.mode not in ("START", "STOP", "SOLAR-AUTO"):
+        raise HTTPException(status_code=400, detail="Invalid pump_id or mode")
+    conn = get_connection()
+    settings = _get_settings_dict(conn)
+    tariff = float(settings.get("tariff_inr_per_kwh", "8.00"))
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    user_row = conn.execute("SELECT name FROM users WHERE user_id = ?", (auth_user["user_id"],)).fetchone()
+    eng_name = user_row["name"] if user_row else auth_user["email"]
+
+    key = "sump_pump_mode" if req.pump_id == "sump_1" else "borewell_pump_mode"
+    label = "Pump House • Sump Pump #1" if req.pump_id == "sump_1" else "Pump House • Borewell Pump #2"
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, req.mode))
+
+    kw_reduced = 3.8 if (req.pump_id == "sump_1" and req.mode == "STOP") else (2.31 if (req.pump_id == "borewell_2" and req.mode == "STOP") else 0.0)
+    cost_saved = round((kw_reduced if kw_reduced > 0 else 2.8) * tariff * (1.5 if req.mode == "SOLAR-AUTO" else 1.0), 2) if req.mode != "START" else 0.0
+
+    # If Borewell #2 is stopped or switched to SOLAR-AUTO, resolve open dry-run alert cleanly
+    if req.pump_id == "borewell_2" and req.mode in ("STOP", "SOLAR-AUTO"):
+        conn.execute(
+            "UPDATE alerts SET status = 'Resolved', resolved_at = ? WHERE alert_type = 'pump_dry_run' AND status != 'Resolved'",
+            (now_iso,),
+        )
+
+    conn.execute(
+        """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (now_iso, eng_name, label, f"Pump Mode -> {req.mode}", kw_reduced, cost_saved, req.mode.lower()),
+    )
+    conn.commit()
+    conn.close()
+    return {"status": "ok", "pump_id": req.pump_id, "mode": req.mode}
+
+
+@app.post("/api/controls/protection")
+def update_pump_protections(req: ProtectionControlRequest, auth_user=Depends(require_auth)):
+    conn = get_connection()
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    user_row = conn.execute("SELECT name FROM users WHERE user_id = ?", (auth_user["user_id"],)).fetchone()
+    eng_name = user_row["name"] if user_row else auth_user["email"]
+    changes = []
+    if req.dry_run_protection is not None:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('dry_run_protection', ?)", ("1" if req.dry_run_protection else "0",))
+        changes.append(f"Auto Dry-Run Cutoff {'ENABLED' if req.dry_run_protection else 'DISABLED'}")
+    if req.under_voltage_protection is not None:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('under_voltage_protection', ?)", ("1" if req.under_voltage_protection else "0",))
+        changes.append(f"Under-Voltage Protection (<200V) {'ENABLED' if req.under_voltage_protection else 'DISABLED'}")
+    if req.safe_limit_kw is not None:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('safe_limit_kw', ?)", (str(req.safe_limit_kw),))
+        changes.append(f"Meter Overload Limit -> {req.safe_limit_kw} kW")
+
+    if changes:
+        conn.execute(
+            """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+               VALUES (?, ?, 'Main Meter & Pump Protection', ?, 0.0, 0.0, 'protection')""",
+            (now_iso, eng_name, "; ".join(changes)),
+        )
+    conn.commit()
+    conn.close()
+    return {"status": "updated", "changes": changes}
 
 
 # ---------------------------------------------------------------------------

@@ -10,6 +10,35 @@ export interface CommandCenterPayload {
     tariff_period: string;
     active_grid_rate_inr: number;
   };
+  meter_telemetry: {
+    live_kw: number;
+    odometer_kwh: number;
+    grid_voltage_v: number;
+    frequency_hz: number;
+    power_factor: number;
+    solar_input_kw: number;
+    solar_coverage_pct: number;
+    safe_limit_kw: number;
+  };
+  device_controls: {
+    ac_feeder_on: boolean;
+    lights_feeder_on: boolean;
+    lab_feeder_on: boolean;
+    sump_pump_mode: 'START' | 'STOP' | 'SOLAR-AUTO';
+    borewell_pump_mode: 'START' | 'STOP' | 'SOLAR-AUTO';
+    dry_run_protection: boolean;
+    under_voltage_protection: boolean;
+  };
+  control_operations_log: Array<{
+    op_id: number;
+    timestamp: string;
+    engineer_name: string;
+    target_circuit: string;
+    action: string;
+    kw_reduced: number;
+    cost_saved_inr: number;
+    mode: string;
+  }>;
   kpis: {
     live_building_load_kw: number;
     total_kwh_today: number;
@@ -101,14 +130,14 @@ export async function generateAndDownloadAuditPdf(existingData?: CommandCenterPa
   });
 
   // Header Banner
-  doc.setFillColor(11, 17, 32);
+  doc.setFillColor(37, 99, 235);
   doc.rect(0, 0, 210, 34, 'F');
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(18);
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(17);
   doc.setFont('helvetica', 'bold');
-  doc.text('CampusGrid AI — NAAC Energy & Carbon Audit', 14, 15);
+  doc.text('CampusGrid AI — NAAC & Institutional Energy Audit', 14, 15);
 
-  doc.setTextColor(226, 232, 240);
+  doc.setTextColor(224, 242, 254);
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
   doc.text('Campus Smart Engineering Institution | Single-Meter NILM & Energy Intelligence', 14, 22);
@@ -116,23 +145,23 @@ export async function generateAndDownloadAuditPdf(existingData?: CommandCenterPa
 
   // Section 1: Executive KPIs
   doc.setTextColor(15, 23, 42);
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setFont('helvetica', 'bold');
-  doc.text('1. Executive Energy, Solar & SDG Summary', 14, 44);
+  doc.text('1. Executive Energy, Solar & SDG Summary', 14, 43);
 
   autoTable(doc, {
-    startY: 48,
+    startY: 46,
     head: [['Audit Metric', 'Measured / Estimated Value', 'Benchmark & Details']],
     body: [
       [
         'Total Campus kWh Consumed (Today)',
         `${data.totals.kwh_today.toFixed(1)} kWh`,
-        `Live Load: ${data.kpis.live_building_load_kw.toFixed(2)} kW | Grid Voltage: ${data.telemetry_pill.grid_voltage_v} V`,
+        `Live Load: ${data.kpis.live_building_load_kw.toFixed(2)} kW | Grid: ${data.telemetry_pill.grid_voltage_v} V`,
       ],
       [
         'Rooftop Solar Savings (INR)',
         `INR ${data.kpis.solar_saved_today_inr.toFixed(2)}`,
-        `Solar Yield: ${data.kpis.solar_kwh_today.toFixed(1)} kWh (${data.kpis.solar_coverage_pct.toFixed(1)}% live coverage)`,
+        `Solar Yield: ${data.kpis.solar_kwh_today.toFixed(1)} kWh (${data.kpis.solar_coverage_pct.toFixed(1)}% coverage)`,
       ],
       [
         'SDG 7 Clean Energy Verified Saved',
@@ -156,18 +185,18 @@ export async function generateAndDownloadAuditPdf(existingData?: CommandCenterPa
       ],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [15, 118, 110], textColor: 255, fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 3 },
+    headStyles: { fillColor: [16, 185, 129], textColor: 255, fontSize: 8.5 },
+    styles: { fontSize: 8.2, cellPadding: 2.5 },
   });
 
   // Section 2: Appliance-Wise Power, Cost & Waste Breakdown
-  const afterSummaryY = (doc as any).lastAutoTable.finalY + 10;
-  doc.setFontSize(12);
+  const afterSummaryY = (doc as any).lastAutoTable.finalY + 8;
+  doc.setFontSize(11.5);
   doc.setFont('helvetica', 'bold');
   doc.text('2. Appliance-Wise Consumption, Tariff Cost & Waste Breakdown', 14, afterSummaryY);
 
   autoTable(doc, {
-    startY: afterSummaryY + 4,
+    startY: afterSummaryY + 3,
     head: [['Category', 'Live kW (%)', 'Today kWh', 'Burn (INR/hr)', 'Cost Today', 'Wasted kWh / INR']],
     body: data.appliance_breakdown.map((row) => [
       row.category,
@@ -188,19 +217,19 @@ export async function generateAndDownloadAuditPdf(existingData?: CommandCenterPa
       ],
     ],
     theme: 'striped',
-    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.5 },
-    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.5 },
-    styles: { fontSize: 8, cellPadding: 2.8 },
+    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.2 },
+    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.2 },
+    styles: { fontSize: 7.8, cellPadding: 2.4 },
   });
 
   // Section 3: Monthly & Annual Waste Projection + Tariff Basis
-  const afterAppY = (doc as any).lastAutoTable.finalY + 10;
-  doc.setFontSize(12);
+  const afterAppY = (doc as any).lastAutoTable.finalY + 8;
+  doc.setFontSize(11.5);
   doc.setFont('helvetica', 'bold');
   doc.text('3. Monthly & Annual Loss Projection + Karnataka ToU Tariff Basis', 14, afterAppY);
 
   autoTable(doc, {
-    startY: afterAppY + 4,
+    startY: afterAppY + 3,
     head: [['Projection / Tariff Parameter', 'Value']],
     body: [
       ['Detected Waste Today', `${data.loss_projection.daily_waste_kwh.toFixed(2)} kWh | INR ${data.loss_projection.daily_waste_inr.toFixed(2)} | ${data.loss_projection.co2_wasted_today_kg.toFixed(2)} kg CO2`],
@@ -208,13 +237,37 @@ export async function generateAndDownloadAuditPdf(existingData?: CommandCenterPa
       ['Projected Annual Waste (300 operating days)', `INR ${data.loss_projection.projected_annual_waste_inr.toFixed(2)} (${data.loss_projection.projected_annual_co2_wasted_kg.toFixed(1)} kg CO2/yr)`],
       [
         'Karnataka Institutional ToU Tariffs',
-        `Standard: INR ${data.tariff_engine.standard_rate_inr.toFixed(2)}/kWh | Peak Evening (6–10 PM): INR ${data.tariff_engine.peak_evening_rate_inr.toFixed(2)}/kWh | Rooftop Solar: INR ${data.tariff_engine.solar_offset_rate_inr.toFixed(2)}/kWh`,
+        `Standard: INR ${data.tariff_engine.standard_rate_inr.toFixed(2)}/kWh | Peak Evening (6–10 PM): INR ${data.tariff_engine.peak_evening_rate_inr.toFixed(2)}/kWh | Solar: INR ${data.tariff_engine.solar_offset_rate_inr.toFixed(2)}/kWh`,
       ],
     ],
     theme: 'grid',
-    headStyles: { fillColor: [180, 83, 9], textColor: 255, fontSize: 8.5 },
-    styles: { fontSize: 8.2, cellPadding: 2.8 },
+    headStyles: { fillColor: [245, 158, 11], textColor: 255, fontSize: 8.2 },
+    styles: { fontSize: 7.8, cellPadding: 2.4 },
   });
+
+  // Section 4: Engineer Control Operations Audit Log
+  if (data.control_operations_log && data.control_operations_log.length > 0) {
+    const afterProjY = (doc as any).lastAutoTable.finalY + 8;
+    doc.setFontSize(11.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('4. Control Operations Audit Log', 14, afterProjY);
+
+    autoTable(doc, {
+      startY: afterProjY + 3,
+      head: [['Time', 'Engineer', 'Target Room / Circuit', 'Action', 'kW Reduced', 'INR Saved']],
+      body: data.control_operations_log.slice(0, 10).map((op) => [
+        op.timestamp.replace('T', ' '),
+        op.engineer_name,
+        op.target_circuit,
+        op.action,
+        `${op.kw_reduced.toFixed(2)} kW`,
+        `INR ${op.cost_saved_inr.toFixed(2)}`,
+      ]),
+      theme: 'striped',
+      headStyles: { fillColor: [37, 99, 235], textColor: 255, fontSize: 8 },
+      styles: { fontSize: 7.5, cellPadding: 2.2 },
+    });
+  }
 
   doc.save('CampusGrid_NAAC_Energy_Audit.pdf');
 }

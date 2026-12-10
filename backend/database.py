@@ -261,6 +261,17 @@ def init_db() -> None:
             created_at TEXT NOT NULL,
             FOREIGN KEY (building_id) REFERENCES buildings(building_id) ON DELETE CASCADE
         );
+
+        CREATE TABLE IF NOT EXISTS control_operations_log (
+            op_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            engineer_name TEXT NOT NULL,
+            target_circuit TEXT NOT NULL,
+            action TEXT NOT NULL,
+            kw_reduced REAL NOT NULL DEFAULT 0.0,
+            cost_saved_inr REAL NOT NULL DEFAULT 0.0,
+            mode TEXT NOT NULL DEFAULT 'simulated'
+        );
         """
     )
     conn.commit()
@@ -297,6 +308,15 @@ def _seed_data(conn: sqlite3.Connection) -> None:
         "data_mode": "simulated",
         "registration_policy": "allow_self_register",
         "mqtt_broker_status": "simulated_bridge_active",
+        "ac_feeder_on": "1",
+        "lights_feeder_on": "1",
+        "lab_feeder_on": "1",
+        "sump_pump_mode": "SOLAR-AUTO",
+        "borewell_pump_mode": "START",
+        "dry_run_protection": "1",
+        "under_voltage_protection": "1",
+        "safe_limit_kw": "50.0",
+        "meter_odometer_kwh": "48291.4",
     }
     for k, v in default_settings.items():
         cur.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (k, v))
@@ -600,6 +620,19 @@ def _seed_data(conn: sqlite3.Connection) -> None:
         """INSERT INTO calibration_records (building_id, category, submeter_kw, nilm_estimated_kw, correction_factor, notes, created_at)
            VALUES (1, 'Air Conditioners', 9.20, 8.95, 1.028, 'Temporary clamp-meter calibration on Block A HVAC feeder', ?)""",
         (now_iso,),
+    )
+
+    # 13. Initial Control Operations Log
+    cur.execute(
+        """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+           VALUES (?, 'Ramesh Gowda', 'LH-101 • HVAC & Lights', 'Relay Cutoff Confirmed (Post-Lecture)', 2.15, 52.89, 'simulated'),
+                  (?, 'Ramesh Gowda', 'LH-301 • Seminar Hall ACs', 'Attender Physical Switch-Off Verified', 4.65, 114.39, 'manual'),
+                  (?, 'Suresh Naik', 'Pump House • Sump Pump #1', 'Switched to SOLAR-AUTO (11:30–13:30)', 0.00, 56.10, 'solar_auto')""",
+        (
+            (now - timedelta(hours=4, minutes=48)).isoformat(timespec="seconds"),
+            (now - timedelta(days=1, hours=2, minutes=40)).isoformat(timespec="seconds"),
+            (now - timedelta(hours=1, minutes=20)).isoformat(timespec="seconds"),
+        ),
     )
 
     conn.commit()
