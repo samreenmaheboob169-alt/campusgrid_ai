@@ -26,6 +26,8 @@
     "heroSubtitle": "CampusGrid AI combines 4-category Non-Intrusive Load Monitoring (NILM), multi-signal classroom occupancy fusion, multilingual staff alerts, solar-aware pump scheduling, and post-action meter verification.",
     "selectLangPrompt": "Choose Your Preferred Language",
     "getStarted": "Sign In to CampusGrid",
+    "heroCta": "Get Started or Sign In to CampusGrid",
+    "exploreArch": "Explore Meter Architecture",
     "exploreDemo": "Create Account",
     "loopTitle": "The Closed-Loop Differentiator",
     "stepDetect": "Detect",
