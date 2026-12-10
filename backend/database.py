@@ -280,6 +280,8 @@ def init_db() -> None:
     existing = cur.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     if existing == 0:
         _seed_data(conn)
+    from services.campus_map import ensure_campus_map_buildings
+    ensure_campus_map_buildings(conn)
     conn.close()
     _DB_INITIALIZED = True
 
@@ -406,9 +408,9 @@ def _seed_data(conn: sqlite3.Connection) -> None:
             row,
         )
 
-    # 7. Meter Readings + NILM Readings + Solar Readings (last 24 hours per building)
+    # 7. Meter Readings + NILM Readings + Solar Readings (last 24 hours per core building)
     import math
-    for b_id, base_scale in [(1, 1.0), (2, 1.25), (3, 0.65)]:
+    for b_id, base_scale in [(1, 0.48), (2, 0.52), (3, 0.34)]:
         for h in range(24):
             ts = (now - timedelta(hours=23 - h)).replace(minute=0, second=0, microsecond=0).isoformat()
             hour_of_day = (now - timedelta(hours=23 - h)).hour
@@ -437,9 +439,9 @@ def _seed_data(conn: sqlite3.Connection) -> None:
                 (ts, b_id, ac_w, lights_w, lab_w, pumps_w, round(0.87 + (h % 4) * 0.02, 2)),
             )
 
-            # Solar generation (60 kWp campus rooftop split across buildings)
+            # Solar generation (60 kWp campus rooftop split across core inverter meters)
             solar_curve = max(0.0, math.sin(((hour_of_day - 6) / 12.0) * math.pi)) if 6 <= hour_of_day <= 18 else 0.0
-            solar_kw = round(22.0 * base_scale * solar_curve, 2)
+            solar_kw = round(38.0 * base_scale * solar_curve, 2)
             solar_share = round(min(100.0, (solar_kw / max(total_kw, 0.1)) * 100.0), 1)
             grid_import = round(max(0.0, total_kw - solar_kw), 2)
             cur.execute(

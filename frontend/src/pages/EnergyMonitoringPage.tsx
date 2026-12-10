@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Activity, Sliders, Upload, Zap } from 'lucide-react';
 import {
   Area,
@@ -64,7 +65,11 @@ const SAMPLE_CSV = `timestamp,power_kw,reactive_kvar,voltage_v,power_factor
 export const EnergyMonitoringPage: React.FC = () => {
   const { t } = useLanguage();
   const { hasPermission } = useAuth();
-  const [buildingId, setBuildingId] = useState<number>(1);
+  const [searchParams] = useSearchParams();
+  const [buildingId, setBuildingId] = useState<number>(() => {
+    const param = Number(searchParams.get('building_id'));
+    return param > 0 ? param : 1;
+  });
   const [data, setData] = useState<EnergyOverview | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 

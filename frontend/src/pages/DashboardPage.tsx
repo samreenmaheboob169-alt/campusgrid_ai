@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Cpu,
   Leaf,
+  MapPin,
   QrCode,
   ShieldCheck,
   Sun,
@@ -68,6 +69,13 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            to="/campus-map"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 shadow-2xs hover:bg-emerald-100"
+          >
+            <MapPin className="h-3.5 w-3.5 text-[#10B981]" />
+            Live Campus Map
+          </Link>
           <Link
             to="/classrooms"
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-bold text-[#0F172A] shadow-2xs hover:bg-slate-50"

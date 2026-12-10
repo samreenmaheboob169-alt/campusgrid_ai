@@ -131,3 +131,12 @@ class ProtectionControlRequest(BaseModel):
     dry_run_protection: Optional[bool] = None
     under_voltage_protection: Optional[bool] = None
     safe_limit_kw: Optional[float] = None
+
+
+class CampusMapTickRequest(BaseModel):
+    building_id: Optional[int] = None
+    anomaly_type: Optional[str] = None  # wastage | critical
+
+
+class CampusMapResolveRequest(BaseModel):
+    action_taken: str = "Verified and resolved anomaly from Live Campus Energy Map"

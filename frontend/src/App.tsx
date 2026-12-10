@@ -16,6 +16,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { UsersPage } from './pages/UsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { MobileCheckoutPage } from './pages/MobileCheckoutPage';
+import { CampusEnergyMapPage } from './pages/CampusEnergyMapPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; requiredPerm?: string }> = ({
   children,
@@ -48,6 +49,14 @@ export function App() {
               element={
                 <ProtectedRoute>
                   <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/campus-map"
+              element={
+                <ProtectedRoute>
+                  <CampusEnergyMapPage />
                 </ProtectedRoute>
               }
             />

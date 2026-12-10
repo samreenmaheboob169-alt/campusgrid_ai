@@ -9,6 +9,7 @@ import {
   Globe,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   Settings,
   Sun,
@@ -86,6 +87,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const navItems = [
     { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, show: true },
+    { to: '/campus-map', label: t('nav.campusMap'), icon: MapPin, show: true },
     { to: '/energy', label: t('nav.energy'), icon: Activity, show: true },
     { to: '/classrooms', label: t('nav.classrooms'), icon: Building2, show: true },
     { to: '/notifications', label: t('nav.notifications'), icon: Bell, show: true },
@@ -180,7 +182,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       ) : null}
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -301,7 +303,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
         ) : null}
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
 
         <footer className="border-t border-[#E2E8F0] bg-white px-6 py-3 text-[11px] text-slate-500">
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -36,6 +36,8 @@ from schemas import (
     AlertStatusUpdateRequest,
     BuildingCreateRequest,
     CalibrationRequest,
+    CampusMapResolveRequest,
+    CampusMapTickRequest,
     CorrectiveActionRequest,
     CsvUploadRequest,
     DemoScenarioRequest,
@@ -56,6 +58,7 @@ from schemas import (
     UserUpdateRequest,
 )
 from services.alert_engine import create_or_group_alert
+from services.campus_map import CAMPUS_BUILDING_META, get_campus_energy_map_data, simulate_campus_map_tick
 from services.pdf_report import generate_green_audit_pdf
 from services.tariff_estimator import compute_tariff_and_waste_summary
 
@@ -1921,6 +1924,146 @@ def update_pump_protections(req: ProtectionControlRequest, auth_user=Depends(req
     conn.commit()
     conn.close()
     return {"status": "updated", "changes": changes}
+
+
+# ---------------------------------------------------------------------------
+# Live Campus Energy Map
+# ---------------------------------------------------------------------------
+@app.get("/api/campus-map")
+def campus_map_overview(auth_user=Depends(require_auth)):
+    conn = get_connection()
+    payload = get_campus_energy_map_data(conn)
+    conn.close()
+    return payload
+
+
+@app.post("/api/campus-map/tick")
+def campus_map_tick(req: CampusMapTickRequest, auth_user=Depends(require_auth)):
+    conn = get_connection()
+    result = simulate_campus_map_tick(conn, target_building_id=req.building_id, anomaly_type=req.anomaly_type)
+    conn.close()
+    return result
+
+
+@app.post("/api/campus-map/buildings/{building_id}/resolve")
+def campus_map_resolve_building(
+    building_id: int,
+    req: CampusMapResolveRequest,
+    auth_user=Depends(require_permission("acknowledge_alert")),
+):
+    conn = get_connection()
+    now = datetime.now()
+    now_iso = now.isoformat(timespec="seconds")
+    settings = _get_settings_dict(conn)
+    tariff = float(settings.get("tariff_inr_per_kwh", "8.00"))
+    co2_factor = float(settings.get("co2_factor_kg_per_kwh", "0.71"))
+
+    b = conn.execute("SELECT * FROM buildings WHERE building_id = ?", (building_id,)).fetchone()
+    if not b:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Building not found")
+
+    user_row = conn.execute("SELECT name FROM users WHERE user_id = ?", (auth_user["user_id"],)).fetchone()
+    eng_name = user_row["name"] if user_row else auth_user["email"]
+
+    open_alerts = conn.execute(
+        """SELECT * FROM alerts
+           WHERE building_id = ?
+             AND status IN ('New', 'Sent', 'Acknowledged', 'Under verification', 'Escalated')""",
+        (building_id,),
+    ).fetchall()
+
+    total_kw_reduced = 0.0
+    total_cost_saved = 0.0
+
+    for al in open_alerts:
+        w_kw = float(al["est_waste_kw"] or 1.8)
+        est_kwh = round(w_kw * 2.0, 2)
+        c_saved = round(est_kwh * tariff, 2)
+        co2_saved = round(est_kwh * co2_factor, 2)
+        total_kw_reduced += w_kw
+        total_cost_saved += c_saved
+
+        conn.execute(
+            "UPDATE alerts SET status = 'Resolved', acknowledged_at = COALESCE(acknowledged_at, ?), resolved_at = ? WHERE alert_id = ?",
+            (now_iso, now_iso, al["alert_id"]),
+        )
+        conn.execute(
+            """INSERT INTO actions (alert_id, user_id, room_state_verified, action_taken, notes, is_simulated, timestamp)
+               VALUES (?, ?, 'Empty', ?, 'Resolved from Live Campus Energy Map', 1, ?)""",
+            (al["alert_id"], auth_user["user_id"], req.action_taken, now_iso),
+        )
+        if not conn.execute("SELECT saving_id FROM energy_savings WHERE alert_id = ?", (al["alert_id"],)).fetchone():
+            conn.execute(
+                """INSERT INTO energy_savings (alert_id, baseline_kw, post_action_kw, estimated_kwh, cost_saved_inr, co2_saved_kg, emissions_factor, verified_at)
+                   VALUES (?, ?, 0.20, ?, ?, ?, ?, ?)""",
+                (al["alert_id"], round(w_kw + 0.20, 2), est_kwh, c_saved, co2_saved, co2_factor, now_iso),
+            )
+
+    # Clear Empty-room waste flags only on rooms that had Empty state or open alerts
+    alert_room_ids = {al["room_id"] for al in open_alerts if al["room_id"] is not None}
+    rooms = conn.execute("SELECT room_id FROM rooms WHERE building_id = ?", (building_id,)).fetchall()
+    has_occupied_room = False
+    for rm in rooms:
+        latest_o = conn.execute(
+            "SELECT occupancy_state FROM occupancy_events WHERE room_id = ? ORDER BY event_id DESC LIMIT 1",
+            (rm["room_id"],),
+        ).fetchone()
+        cur_state = latest_o["occupancy_state"] if latest_o else "Occupied"
+        if rm["room_id"] in alert_room_ids or cur_state == "Empty":
+            conn.execute(
+                """INSERT INTO occupancy_events
+                   (room_id, timestamp, timetable_active, sensor_status, wifi_count, qr_status, manual_override,
+                    occupancy_state, confidence, appliances_on_json, est_power_w, evidence_json, is_simulated)
+                   VALUES (?, ?, 0, 'no_presence', 0, 'checked_out', 'Empty', 'Empty', 0.96, '[]', 0, ?, 1)""",
+                (rm["room_id"], now_iso, json.dumps({"rule": "Corrective action verified from Campus Map"})),
+            )
+        elif cur_state == "Occupied":
+            has_occupied_room = True
+
+    # If Pump House, clear pump dry-run state
+    if b["code"] == "UTIL":
+        conn.execute(
+            """INSERT INTO pump_readings
+               (timestamp, pump_name, building_id, pump_power_kw, rated_power_kw, voltage_v, runtime_min, virtual_tank_pct, pump_status, anomaly_score, source)
+               VALUES (?, 'Pump-B (Booster 5.5HP)', ?, 3.85, 4.1, 230.2, 8, 56.0, 'normal', 0.05, 'simulated')""",
+            (now_iso, building_id),
+        )
+
+    # Normalize building meter reading below overload/empty-waste threshold
+    meta = CAMPUS_BUILDING_META.get(b["code"], {"expected_max_kw": 10.0})
+    last_m = conn.execute(
+        "SELECT * FROM meter_readings WHERE building_id = ? ORDER BY reading_id DESC LIMIT 1",
+        (building_id,),
+    ).fetchone()
+    if last_m:
+        if not has_occupied_room and b["code"] != "UTIL":
+            normal_kw = round(min(1.25, max(0.65, float(last_m["power_kw"]) - max(total_kw_reduced, 2.5))), 2)
+        else:
+            normal_kw = round(min(float(meta["expected_max_kw"]) * 0.58, max(1.6, float(last_m["power_kw"]) - max(total_kw_reduced, 1.8))), 2)
+        disagg = nilm_engine.disaggregate(normal_kw, normal_kw * 0.34, 230.5, 0.94, now.hour, building_id)
+        conn.execute(
+            """INSERT INTO meter_readings
+               (timestamp, building_id, power_kw, reactive_kvar, voltage_v, power_factor, source, quality, freshness_sec)
+               VALUES (?, ?, ?, ?, 230.5, 0.94, 'simulated', 'verified_post_action', 1)""",
+            (now_iso, building_id, normal_kw, round(normal_kw * 0.34, 2)),
+        )
+        conn.execute(
+            """INSERT INTO nilm_readings
+               (timestamp, building_id, ac_w, lights_w, lab_w, pumps_w, confidence, f1_score, mae_w, source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'simulated')""",
+            (now_iso, building_id, disagg["ac_w"], disagg["lights_w"], disagg["lab_w"], disagg["pumps_w"], disagg["confidence"], disagg["f1_score"], disagg["mae_w"]),
+        )
+
+    conn.execute(
+        """INSERT INTO control_operations_log (timestamp, engineer_name, target_circuit, action, kw_reduced, cost_saved_inr, mode)
+           VALUES (?, ?, ?, ?, ?, ?, 'campus_map')""",
+        (now_iso, eng_name, b["building_name"], req.action_taken, round(max(total_kw_reduced, 1.5), 2), round(total_cost_saved, 2)),
+    )
+    conn.commit()
+    payload = get_campus_energy_map_data(conn)
+    conn.close()
+    return {"status": "resolved", "building": b["building_name"], "map": payload}
 
 
 # ---------------------------------------------------------------------------

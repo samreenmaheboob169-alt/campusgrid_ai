@@ -50,7 +50,7 @@ def compute_tariff_and_waste_summary(conn: sqlite3.Connection, settings: Dict[st
            FROM (
                SELECT ac_w, lights_w, lab_w, pumps_w
                FROM nilm_readings
-               ORDER BY nilm_id DESC LIMIT 72
+               ORDER BY nilm_id DESC LIMIT 240
            )"""
     ).fetchone()
 
