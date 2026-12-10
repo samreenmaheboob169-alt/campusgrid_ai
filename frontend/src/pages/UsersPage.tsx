@@ -26,10 +26,12 @@ export const UsersPage: React.FC = () => {
   const [rooms, setRooms] = useState<RoomOption[]>([]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState('Estate / Maintenance Engineer');
   const [lang, setLang] = useState('en');
   const [selectedRooms, setSelectedRooms] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const loadUsers = useCallback(() => {
     apiRequest<{ users: UserRow[]; roles: string[]; rooms: RoomOption[] }>('/api/users').then((res) => {
@@ -45,21 +47,29 @@ export const UsersPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/users', {
-      method: 'POST',
-      body: JSON.stringify({
-        name,
-        email,
-        role,
-        language: lang,
-        assigned_room_ids: selectedRooms,
-      }),
-    });
-    setName('');
-    setEmail('');
-    setSelectedRooms([]);
-    setFeedback('Staff user created with role & explicit language preference.');
-    loadUsers();
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiRequest('/api/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          role,
+          language: lang,
+          assigned_room_ids: selectedRooms,
+        }),
+      });
+      setName('');
+      setEmail('');
+      setPassword('');
+      setSelectedRooms([]);
+      setFeedback('Staff user created with role & explicit language preference.');
+      loadUsers();
+    } catch (err: any) {
+      setError(err.message || 'Failed to create user');
+    }
   };
 
   const handleUpdateUser = async (userId: number, patch: Record<string, any>) => {
@@ -80,6 +90,12 @@ export const UsersPage: React.FC = () => {
         <h1 className="text-2xl font-extrabold text-slate-900">{t('users.title')}</h1>
         <p className="text-xs text-slate-500">{t('users.subtitle')}</p>
       </div>
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800">
+          {error}
+        </div>
+      ) : null}
 
       {feedback ? (
         <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-semibold text-teal-900">
@@ -108,6 +124,14 @@ export const UsersPage: React.FC = () => {
               placeholder="Email Address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="password"
+              required
+              placeholder="Strong Password (8+ chars, Aa1!)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
             />
             <select value={role} onChange={(e) => setRole(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">

@@ -53,6 +53,26 @@ def verify_password(password: str, password_hash: str) -> bool:
     return hmac.compare_digest(hash_password(password), password_hash)
 
 
+def validate_strong_password(password: str) -> None:
+    """Enforce >=8 chars with upper, lower, digit, and special character."""
+    missing = []
+    if len(password) < 8:
+        missing.append("at least 8 characters")
+    if not any(c.isupper() for c in password):
+        missing.append("1 uppercase letter")
+    if not any(c.islower() for c in password):
+        missing.append("1 lowercase letter")
+    if not any(c.isdigit() for c in password):
+        missing.append("1 number")
+    if not any(not c.isalnum() and not c.isspace() for c in password):
+        missing.append("1 special character")
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail="Password must contain " + ", ".join(missing) + ".",
+        )
+
+
 def create_token(user_id: int, email: str, role: str) -> str:
     payload = {
         "user_id": user_id,

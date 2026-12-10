@@ -23,6 +23,7 @@ from auth import (
     hash_password,
     require_auth,
     require_permission,
+    validate_strong_password,
     verify_password,
 )
 from database import get_connection, init_db
@@ -122,6 +123,7 @@ def register(req: RegisterRequest):
         raise HTTPException(status_code=400, detail="Unsupported role selected")
     if req.language not in ("en", "kn", "hi"):
         raise HTTPException(status_code=400, detail="Language must be en, kn, or hi")
+    validate_strong_password(req.password)
 
     conn = get_connection()
     settings = _get_settings_dict(conn)
@@ -1170,6 +1172,7 @@ def list_users(auth_user=Depends(require_permission("manage_users"))):
 def create_user(req: UserCreateRequest, auth_user=Depends(require_permission("manage_users"))):
     if req.role not in ROLES:
         raise HTTPException(status_code=400, detail="Invalid role")
+    validate_strong_password(req.password)
     conn = get_connection()
     if conn.execute("SELECT user_id FROM users WHERE LOWER(email) = LOWER(?)", (req.email.strip(),)).fetchone():
         conn.close()

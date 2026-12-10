@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { LANGUAGE_LABELS, LanguageCode, useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../api/AuthContext';
-import { SimulatedBadge } from '../components/Badges';
 
 export const WelcomePage: React.FC = () => {
   const { language, t } = useLanguage();
@@ -52,7 +51,6 @@ export const WelcomePage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <SimulatedBadge />
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
               <Globe className="mx-1.5 h-4 w-4 text-slate-500" />
               {(['en', 'kn', 'hi'] as LanguageCode[]).map((code) => (
@@ -132,7 +130,7 @@ export const WelcomePage: React.FC = () => {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                to="/login"
+                to="/login?mode=register"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800/70 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
               >
                 {t('welcome.exploreDemo')}
@@ -147,8 +145,8 @@ export const WelcomePage: React.FC = () => {
                 <span className="text-xs font-bold uppercase tracking-wider text-teal-300">
                   Single-Meter NILM + Occupancy Architecture
                 </span>
-                <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                  SIMULATED DEMO
+                <span className="rounded bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold text-teal-300">
+                  4-CLASS NILM
                 </span>
               </div>
               <div className="mt-4 space-y-3">

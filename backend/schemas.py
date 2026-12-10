@@ -76,7 +76,7 @@ class DemoScenarioRequest(BaseModel):
 class UserCreateRequest(BaseModel):
     name: str
     email: str
-    password: str = "demo123"
+    password: str
     role: str
     language: str = "en"
     assigned_room_ids: List[int] = Field(default_factory=list)
