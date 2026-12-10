@@ -3,7 +3,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 
-from backend.services.translations import format_notification
+from services.translations import format_notification
 
 
 def _get_setting(conn: sqlite3.Connection, key: str, default: str) -> str:

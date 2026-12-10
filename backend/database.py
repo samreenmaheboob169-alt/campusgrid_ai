@@ -5,20 +5,33 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List
 
-from backend.auth import hash_password
+from auth import hash_password
 
-DB_PATH = Path(__file__).resolve().parent / "campusgrid.db"
+_LOCAL_DB_DIR = Path(__file__).resolve().parent
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV") or not os.access(str(_LOCAL_DB_DIR), os.W_OK):
+    DB_PATH = Path("/tmp/campusgrid.db")
+else:
+    DB_PATH = _LOCAL_DB_DIR / "campusgrid.db"
+
+_DB_INITIALIZED = False
 
 
-def get_connection() -> sqlite3.Connection:
+def _raw_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
 
+def get_connection() -> sqlite3.Connection:
+    if not _DB_INITIALIZED or not DB_PATH.exists():
+        init_db()
+    return _raw_connection()
+
+
 def init_db() -> None:
-    conn = get_connection()
+    global _DB_INITIALIZED
+    conn = _raw_connection()
     cur = conn.cursor()
 
     cur.executescript(
@@ -257,6 +270,7 @@ def init_db() -> None:
     if existing == 0:
         _seed_data(conn)
     conn.close()
+    _DB_INITIALIZED = True
 
 
 def _seed_data(conn: sqlite3.Connection) -> None:

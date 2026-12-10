@@ -2,16 +2,21 @@ import csv
 import io
 import json
 import sqlite3
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
+
+_BACKEND_DIR = str(Path(__file__).resolve().parent)
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend.auth import (
+from auth import (
     ROLES,
     create_token,
     get_permissions_for_role,
@@ -20,13 +25,13 @@ from backend.auth import (
     require_permission,
     verify_password,
 )
-from backend.database import get_connection, init_db
-from backend.ml.anomaly import anomaly_detector
-from backend.ml.forecasting import demand_forecaster
-from backend.ml.nilm import nilm_engine
-from backend.ml.occupancy import estimate_room_occupancy
-from backend.ml.solar_scheduler import compute_solar_and_pump_schedule
-from backend.schemas import (
+from database import get_connection, init_db
+from ml.anomaly import anomaly_detector
+from ml.forecasting import demand_forecaster
+from ml.nilm import nilm_engine
+from ml.occupancy import estimate_room_occupancy
+from ml.solar_scheduler import compute_solar_and_pump_schedule
+from schemas import (
     AlertStatusUpdateRequest,
     BuildingCreateRequest,
     CalibrationRequest,
@@ -45,8 +50,8 @@ from backend.schemas import (
     UserCreateRequest,
     UserUpdateRequest,
 )
-from backend.services.alert_engine import create_or_group_alert
-from backend.services.pdf_report import generate_green_audit_pdf
+from services.alert_engine import create_or_group_alert
+from services.pdf_report import generate_green_audit_pdf
 
 app = FastAPI(title="CampusGrid AI API", version="2.0.0")
 
